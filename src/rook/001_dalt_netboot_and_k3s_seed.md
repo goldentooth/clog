@@ -151,21 +151,73 @@ The pool is 10.4.0.64 to 10.4.0.95: inside the Goldentooth /24, outside DHCP (.1
 
 ### Wiping dalt
 
-Nothing on dalt's k3s mattered, so I opened a change record (`chg-20261222-2342-dbb9`) and took it back to bare Ubuntu. The role installs the binary directly rather than through the install script, so there's no `k3s-killall.sh` to lean on. I did its job by hand:
+Nothing on dalt's k3s mattered, so I opened a change record (`chg-20261222-2342-dbb9`) and took it back to bare Ubuntu. The role installs the binary directly rather than through the install script, so there's no `k3s-killall.sh` to lean on. I did its job by hand, and the order matters more than the commands, so here's why each step comes where it does.
+
+#### Why `systemctl stop k3s` isn't enough
+
+k3s is one binary that runs the kubelet, the API server, etcd and containerd together. containerd doesn't run containers itself. For each pod sandbox it starts a small helper, a **shim** (`containerd-shim-runc-v2`), which calls `runc` to create the container processes and then stays around as their parent. The shim holds the containers' stdio, waits for their exit status, and reports back to containerd over a socket. The point of this design is that containerd can be restarted or upgraded without killing every container on the machine: the shims and their containers keep running, and the new containerd reconnects to them.
+
+The role's unit file leans on that on purpose:
 
 ```
-$ ssh dalt 'sudo bash -s' <<'EOF'
-systemctl stop k3s
-pkill -9 -f containerd-shim        # after killing each shim's children
+$ systemctl show k3s -p KillMode
+KillMode=process
+```
+
+`KillMode=process` tells systemd to kill only the main k3s process on stop and leave the rest of the cgroup alone. That's what you want when Ansible restarts k3s to pick up a new config: your pods don't blink. It's not what you want when you're tearing the node down. After `systemctl stop k3s`, every shim and every container under it is still running, parented to PID 1 now, with nobody managing them. On dalt that was one pod, kube-vip: its pause container and the kube-vip container itself. With no CNI, only host-network pods could start, and kube-vip, the static pod that owns the API address, was the only one.
+
+#### Why kill the whole tree, not just the shim
+
+If you kill only a shim, its containers don't die with it. They get reparented to PID 1 and keep running as orphans, still holding everything they held before:
+
+- the overlay `rootfs` mounts under `/run/k3s/containerd/.../rootfs`
+- the sandbox's `/dev/shm` mount
+- the network namespace under `/run/netns/cni-*`
+- open files under `/var/lib/rancher/k3s`
+- in kube-vip's case, the API VIP on eth0 and its ARP announcements
+
+So the next steps would go badly. `umount` would fail with "target is busy", or, with `-l`, detach the mounts from the tree while the orphans kept using them. `rm -rf` would delete files that running processes still had open. And the worst case: an orphaned kube-vip would still be answering for 10.4.0.6 when the new one started and tried to take it.
+
+What I ran was the same thing `k3s-killall.sh` does. For each shim, take the shim plus every descendant (`pstree -p` lists the shim, the pause container, and every process in the pod) and SIGKILL them all in one `kill` call. Then sweep up any shim that's left:
+
+```sh
+for pid in $(pgrep -f "containerd-shim"); do
+  kill -9 $(pstree -p $pid 2>/dev/null | grep -o "([0-9]\+)" | tr -d "()") 2>/dev/null
+done
+pkill -9 -f containerd-shim 2>/dev/null
+sleep 1
+echo "shims left: $(pgrep -fc containerd-shim)"
+```
+
+SIGKILL rather than SIGTERM is deliberate, because nothing here was worth a graceful shutdown. It has one visible consequence, which comes up below.
+
+#### Then the mounts, then the files
+
+Once nothing is running, the mounts are just leftovers. I unmounted everything under k3s's and the kubelet's paths, deepest first (`sort -r`), so a mount nested inside another comes off before its parent:
+
+```sh
 for m in $(awk '{print $2}' /proc/self/mounts \
     | grep -E "^(/run/k3s|/var/lib/kubelet|/var/lib/rancher/k3s|/run/netns/cni-)" | sort -r); do
-  umount -l "$m"
+  umount -l "$m" && echo "umount $m"
 done
+```
+
+Only after that is it safe to delete state: the data dir, the old admin kubeconfig, the kubelet dir, and any CNI or Flannel leftovers. Then the iptables chains k3s and its CNIs had made, and any network links they left behind:
+
+```sh
 rm -rf /var/lib/rancher/k3s /etc/rancher/k3s/k3s.yaml /var/lib/kubelet /run/k3s \
-       /etc/cni/net.d /var/lib/cni /run/flannel
-iptables-save | grep -v -E "KUBE-|CNI-|flannel|CILIUM" | iptables-restore
-ip addr del 10.4.0.6/32 dev eth0
-EOF
+       /etc/cni/net.d /var/lib/cni /run/flannel /run/netns/cni-*
+for l in cni0 flannel.1 flannel-v6.1 kube-ipvs0 cilium_host cilium_net cilium_vxlan; do
+  ip link del $l 2>/dev/null && echo "link del $l"
+done
+iptables-save  | grep -v -E "KUBE-|CNI-|cali|flannel|CILIUM" | iptables-restore
+ip6tables-save | grep -v -E "KUBE-|CNI-|cali|flannel|CILIUM" | ip6tables-restore
+ip addr show eth0 | grep 10.4.0.6 && ip addr del 10.4.0.6/32 dev eth0 && echo "vip removed"
+```
+
+(All of that ran as one `ssh dalt 'sudo bash -s'` heredoc.) The output:
+
+```
 shims left: 0
 umount /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/fe60e4c6.../rootfs
 umount /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/5ecd7b7a.../rootfs
@@ -175,7 +227,9 @@ vip removed
 mounts left: 0
 ```
 
-Two containers' worth of leftovers. The cluster had been sitting with no network, so there wasn't much to leave behind. The VIP was still on eth0, marked `deprecated` after kube-vip stopped renewing it. I removed it so the new kube-vip would start from nothing. The token and `config.yaml` stayed in `/etc/rancher/k3s`; Ansible owns those.
+Two containers' worth of leftovers. The cluster had been sitting with no network, so there wasn't much to leave behind. No CNI links existed (nothing had ever given this cluster a network), so the `ip link del` loop printed nothing.
+
+The VIP line is the SIGKILL consequence. kube-vip normally takes its address off when it shuts down, but SIGKILL gave it no chance, so 10.4.0.6 was still on eth0 with kube-vip dead. `ip addr del` took it off by hand. (`deprecated` doesn't mean stale, by the way. My first draft of this entry said it did, and that was wrong. The live kube-vip's address carries the same flag, with `valid_lft forever preferred_lft forever`. It's a flag kube-vip sets itself, not the kernel ageing the address out.) The token and `config.yaml` stayed in `/etc/rancher/k3s`; Ansible owns those.
 
 ### Ansible, and a cluster that just works
 
