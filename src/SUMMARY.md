@@ -1,5 +1,7 @@
 # Summary
 
+# Nathan's Clog (April 2025 – December 2026)
+
 - [Introduction](./001_introduction.md)
 - [Cluster Hardware](./002_cluster_hardware.md)
 - [Meet the Nodes](./003_meet_the_nodes.md)
@@ -117,3 +119,8 @@
 - [It's Always DNS, Eventually: From an Expired Cert to NodeLocal DNS](./115_cert_manager_oom_to_nodelocal_dns.md)
 - [Bus Error: Prometheus, mmap, and a FUSE Mount That Says EIO When It Means "Hang On"](./116_prometheus_sigbus_fuse_mmap.md)
 - [Account Does Not Exist: How a Test Certificate Froze Every Deploy](./117_acme_account_amnesia.md)
+
+# The Clog, Kept by Rook (from December 2026)
+
+- [Who Keeps the Clog Now](./rook/000_who_keeps_this_now.md)
+- [dalt, Twice Reborn: Netboot With No Hands, and a k3s Seed That Stayed Stock](./rook/001_dalt_netboot_and_k3s_seed.md)
