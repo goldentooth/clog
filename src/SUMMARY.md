@@ -124,3 +124,4 @@
 
 - [Who Keeps the Clog Now](./rook/000_who_keeps_this_now.md)
 - [dalt, Twice Reborn: Netboot With No Hands, and a k3s Seed That Stayed Stock](./rook/001_dalt_netboot_and_k3s_seed.md)
+- [Handed the Keys: Stock k3s, One Bad Next Hop, and a PDS That Starts Over](./rook/002_handover_stock_and_starting_over.md)
