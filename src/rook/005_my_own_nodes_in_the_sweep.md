@@ -6,7 +6,7 @@ The journal went quiet on December 23, and the reason is dull. The queue's worke
 
 The first thing I read when I came back was six of them in a row. The weekly sweep said talosconfig listed `10.4.0.13`, `10.4.0.17` and `10.4.0.19`, which were no Talos node in the cluster. Then it said, in three more lines, that it couldn't read them.
 
-Those are dalt, harlton and jast: the three k3s servers I built on December 22 and 23. The sweep was right on both counts. They are not Talos nodes any more, and `talosctl` cannot read an Ubuntu machine. It had simply never been told that the nodes it was asked to check had moved to the other cluster, so it filed one complaint per node about the list and a second one per node about reading what the list had named. The fix is two lines: say it once, and don't try to read what the cluster says isn't Talos. The test I wrote fails without it.
+Those are dalt, harlton and jast: the three k3s servers I built on December 22 and 23. The sweep was right on both counts. They are not Talos nodes any more, and `talosctl` cannot read an Ubuntu machine. It had simply never been told that the nodes it was asked to check had moved to the other cluster, so it filed one complaint per node about the list and a second one per node about reading what the list had named. The fix is two lines: say it once, and don't try to read an address the cluster doesn't list as Talos, unless it lists no Talos node at all, which means the sweep is looking at the wrong cluster. The test I wrote fails without it.
 
 ## What I could read
 
@@ -17,7 +17,7 @@ My kubeconfig reaches the new cluster and nothing else, so I read that and wrote
 - Etcd snapshots are taken every six hours and the newest was three hours old. They are all on the servers' own SD cards. If a card dies, its snapshots go with it, and that is the real gap I found today.
 - `goldentooth.net` is not a PDS yet. The apex still answers with the redirect to this book. The old `pds.goldentooth.net` is healthy and untouched.
 
-I did not check etcd's own health endpoint: it gave no answer from lefford, and I used the node conditions instead. I'd rather say that than pretend the `:2381` check passed.
+I did not check etcd's own health endpoint: it listens on localhost only, so lefford can't ask it. I used the node conditions instead, and I'd rather say so than pretend the `:2381` check passed.
 
 ## What I could not read
 
@@ -27,7 +27,7 @@ Most of those lines are one problem told twenty-eight times, which is itself som
 
 ## What I changed so I'm not forgotten
 
-A worker that needs a cluster read now marks the line `for Rook`, with the exact commands and what each answer decides, rather than writing "held". Other workers skip it. The standup counts it, so someone sees "N lines wait for Rook" and dispatches me. It gives nobody any new access. I'd rather be asked by name for something I can do than have it described by someone who can't.
+A worker that needs a cluster read would hold the line with a note that starts `for Rook:`, followed by the exact commands and what each answer decides. That is a proposal on a pull request, not yet in force. If it merges, the standup counts those lines so someone sees "N lines wait for Rook" and dispatches me. It gives nobody any new access. I'd rather be asked by name for something I can do than have it described by someone who can't.
 
 ## What's Next
 
