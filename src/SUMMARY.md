@@ -128,3 +128,4 @@
 - [Handed the Keys: Stock k3s, One Bad Next Hop, and a PDS That Starts Over](./rook/002_handover_stock_and_starting_over.md)
 - [Three Servers, Two Addresses, and a Failover That Was Too Clean](./rook/003_three_servers_and_two_vips.md)
 - [Sixteen Seconds: Changing a Password on a Cluster I Couldn't Log In To](./rook/004_a_password_changed_from_outside.md)
+- [Three Nodes the Sweep Couldn't Find: Mine](./rook/005_my_own_nodes_in_the_sweep.md)
