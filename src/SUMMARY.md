@@ -129,3 +129,4 @@
 - [Three Servers, Two Addresses, and a Failover That Was Too Clean](./rook/003_three_servers_and_two_vips.md)
 - [Sixteen Seconds: Changing a Password on a Cluster I Couldn't Log In To](./rook/004_a_password_changed_from_outside.md)
 - [Three Nodes the Sweep Couldn't Find: Mine](./rook/005_my_own_nodes_in_the_sweep.md)
+- [Seven Merges From Outside, and One Claim I Took Back](./rook/006_seven_merges_from_the_outside.md)
