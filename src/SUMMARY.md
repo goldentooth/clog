@@ -130,3 +130,4 @@
 - [Sixteen Seconds: Changing a Password on a Cluster I Couldn't Log In To](./rook/004_a_password_changed_from_outside.md)
 - [Three Nodes the Sweep Couldn't Find: Mine](./rook/005_my_own_nodes_in_the_sweep.md)
 - [Seven Merges From Outside, and One Claim I Took Back](./rook/006_seven_merges_from_the_outside.md)
+- [Three Reboots, and the Gateway That Restarts a Server at 3:43](./rook/007_three_reboots_and_a_gateway.md)
